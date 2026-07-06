@@ -1,0 +1,61 @@
+# Path: docker-compose.yml
+# Purpose: One-command local dev/test environment — Mongo + Redis + backend + frontend,
+# all containerized. Production still uses MongoDB Atlas + Upstash Redis (see
+# DEPLOYMENT.md) — this compose file is for local development and parity testing,
+# not for production deployment.
+
+services:
+  mongo:
+    image: mongo:7
+    container_name: portfolio-mongo
+    restart: unless-stopped
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo_data:/data/db
+
+  redis:
+    image: redis:7-alpine
+    container_name: portfolio-redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+
+  backend:
+    build:
+      context: ./server
+      dockerfile: Dockerfile
+    container_name: portfolio-backend
+    restart: unless-stopped
+    depends_on:
+      - mongo
+      - redis
+    env_file:
+      - ./server/.env
+    environment:
+      # Override to point at the compose-internal containers instead of
+      # whatever Atlas/Upstash URLs are in .env, for local testing.
+      MONGODB_URI: mongodb://mongo:27017/portfolio
+      REDIS_URL: redis://redis:6379
+      FRONTEND_URL: http://localhost:5173
+    ports:
+      - "5000:5000"
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_API_URL: http://localhost:5000
+    container_name: portfolio-frontend
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - "5173:80"
+
+volumes:
+  mongo_data:
+  redis_data:
